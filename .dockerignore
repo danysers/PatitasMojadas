@@ -1,6 +1,7 @@
 .git
 .github
 data
+scripts
 tests
 node_modules
 *.md

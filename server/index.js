@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { loadConfig, PUBLIC_DIR } from './config.js';
 import { openDatabase } from './db.js';
 import { createCryptoChannel } from './crypto-channel.js';
+import { createStorage } from './storage.js';
 import {
   applySecurityHeaders,
   cleanPhone,
@@ -134,6 +135,7 @@ function appendCookie(res, cookieStr) {
 export function createAppServer(overrides = {}) {
   const config = loadConfig(overrides);
   const store = openDatabase(config);
+  const storage = createStorage(config);
   const limiter = createRateLimiter();
   const channel = createCryptoChannel();
 
@@ -226,8 +228,7 @@ export function createAppServer(overrides = {}) {
       const imgCheck = decodeAndValidateImage(p.photoDataUrl, config.maxImageBytes);
       if (!imgCheck.ok) return { status: 400, data: { error: imgCheck.error } };
 
-      const fileName = `${crypto.randomUUID()}${imgCheck.ext}`;
-      fs.writeFileSync(path.join(config.uploadsDir, fileName), imgCheck.buffer);
+      const savedImg = await storage.saveImage(imgCheck.buffer, imgCheck.ext, imgCheck.mime);
 
       const coordX = Number.isFinite(Number(p.coordX)) ? Math.max(0, Math.min(2200, Number(p.coordX))) : 1120;
       const coordY = Number.isFinite(Number(p.coordY)) ? Math.max(0, Math.min(2200, Number(p.coordY))) : 1040;
@@ -235,7 +236,7 @@ export function createAppServer(overrides = {}) {
       const created = store.createPet({
         kind,
         species,
-        photoUrl: `/uploads/${fileName}`,
+        photoUrl: savedImg.url,
         zone,
         nearBarrio,
         coordX,
@@ -278,9 +279,8 @@ export function createAppServer(overrides = {}) {
       if (p.proofPhotoDataUrl) {
         const check = decodeAndValidateImage(p.proofPhotoDataUrl, config.maxImageBytes);
         if (!check.ok) return { status: 400, data: { error: check.error } };
-        const fname = `${crypto.randomUUID()}${check.ext}`;
-        fs.writeFileSync(path.join(config.uploadsDir, fname), check.buffer);
-        proofPhotoUrl = `/uploads/${fname}`;
+        const savedProof = await storage.saveImage(check.buffer, check.ext, check.mime);
+        proofPhotoUrl = savedProof.url;
       }
 
       store.createClaim(pet.id, { claimantName, claimantPhone, proofText, proofPhotoUrl, ipHash });
@@ -387,12 +387,16 @@ export function createAppServer(overrides = {}) {
           store.logAudit(user.username, 'pet_status', petId, p.status);
         }
         if (p.moderationStatus && ['approved', 'hidden_review', 'deleted'].includes(p.moderationStatus)) {
+          const existingRow = store.db.prepare('SELECT photo_url FROM pets WHERE id = ?').get(petId);
           store.db.prepare('UPDATE pets SET moderation_status = ? WHERE id = ?').run(p.moderationStatus, petId);
           if (p.moderationStatus === 'approved') {
             store.db.prepare(`UPDATE reports SET status = 'dismissed' WHERE pet_id = ? AND status = 'open'`).run(petId);
             store.db.prepare('UPDATE pets SET reports_count = 0 WHERE id = ?').run(petId);
           } else {
             store.db.prepare(`UPDATE reports SET status = 'resolved' WHERE pet_id = ? AND status = 'open'`).run(petId);
+            if (p.moderationStatus === 'deleted' && existingRow && existingRow.photo_url) {
+              storage.deleteByUrl(existingRow.photo_url).catch(() => {});
+            }
           }
           store.logAudit(user.username, 'pet_moderation', petId, p.moderationStatus);
         }
@@ -488,7 +492,7 @@ export function createAppServer(overrides = {}) {
 
       // Healthcheck mínimo (Docker / CI)
       if (method === 'GET' && pathname === '/health') {
-        return sendJson(req, res, 200, { ok: true, service: 'Patitas Mojadas Formosa' });
+        return sendJson(req, res, 200, { ok: true, service: 'Patitas Mojadas Formosa', storage: storage.mode });
       }
 
       // Bloqueo de scrapers de IA
@@ -499,15 +503,22 @@ export function createAppServer(overrides = {}) {
       const clientIp = getClientIp(req, config.trustProxy);
       const ipHash = hashIp(clientIp, config.ipSalt);
 
-      // ==================== IMÁGENES SUBIDAS (/uploads/...) ====================
+      // ==================== IMÁGENES SUBIDAS (/uploads/... vía OneDrive o local) ====================
       if (method === 'GET' && pathname.startsWith('/uploads/')) {
         const fname = path.basename(pathname);
-        if (!/^[a-f0-9-]{36}\.(webp|jpg)$/.test(fname)) {
-          return sendJson(req, res, 404, { error: 'Archivo no encontrado' });
+        const img = await storage.getImage(fname);
+        if (!img) return sendJson(req, res, 404, { error: 'Archivo no encontrado' });
+        applySecurityHeaders(res, false);
+        if (isHttpsRequest(req)) {
+          res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
-        const full = path.join(config.uploadsDir, fname);
-        if (!fs.existsSync(full)) return sendJson(req, res, 404, { error: 'Archivo no encontrado' });
-        return sendStaticFile(req, res, full, 'public, max-age=604800, immutable');
+        res.writeHead(200, {
+          'Content-Type': img.mime,
+          'Cache-Control': 'public, max-age=604800, immutable',
+          'Content-Length': String(img.buffer.length)
+        });
+        res.end(img.buffer);
+        return;
       }
 
       // ==================== API: SOLO POST ENCRIPTADO (CERO GET /api/*) ====================
@@ -581,12 +592,12 @@ export function createAppServer(overrides = {}) {
     }
   });
 
-  return { server, store, config };
+  return { server, store, storage, config };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const { server, config } = createAppServer();
+  const { server, storage, config } = createAppServer();
   server.listen(config.port, config.host, () => {
-    console.log(`Patitas Mojadas Formosa listo en http://${config.host}:${config.port} (data: ${config.dataDir})`);
+    console.log(`Patitas Mojadas Formosa listo en http://${config.host}:${config.port} (storage: ${storage.mode})`);
   });
 }

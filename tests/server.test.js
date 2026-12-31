@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -186,5 +187,110 @@ test('Patitas Mojadas Formosa: cero GET /api/*, sin admin1, canal cifrado AES-25
     assert.equal(superOk.status, 200);
   } finally {
     await app.close();
+  }
+});
+
+test('Almacenamiento OneDrive (Microsoft Graph API): sube WebP a OneDrive sin usar disco y elimina al borrar ficha', async () => {
+  const storedItems = new Map();
+  let deletedIds = [];
+
+  // Mock local de OAuth2 + Microsoft Graph API
+  const mockGraph = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const buf = Buffer.concat(chunks);
+      if (req.method === 'POST' && req.url.includes('/oauth2/v2.0/token')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: 'mock-graph-token-123', expires_in: 3600 }));
+        return;
+      }
+      if (req.headers.authorization !== 'Bearer mock-graph-token-123') {
+        res.writeHead(401);
+        res.end('unauthorized');
+        return;
+      }
+      if (req.method === 'PUT' && req.url.includes('/root:/PatitasMojadasFormosa/')) {
+        const id = `ODITEM${storedItems.size + 1}`;
+        storedItems.set(id, buf);
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ id }));
+        return;
+      }
+      const getMatch = req.url.match(/\/items\/([^/]+)\/content$/);
+      if (req.method === 'GET' && getMatch) {
+        const data = storedItems.get(getMatch[1]);
+        if (!data) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': 'image/webp' });
+        res.end(data);
+        return;
+      }
+      const delMatch = req.url.match(/\/items\/([^/]+)$/);
+      if (req.method === 'DELETE' && delMatch) {
+        storedItems.delete(delMatch[1]);
+        deletedIds.push(delMatch[1]);
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+  });
+
+  await new Promise((r) => mockGraph.listen(0, '127.0.0.1', r));
+  const mockUrl = `http://127.0.0.1:${mockGraph.address().port}`;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-od-test-'));
+
+  const { server, store } = createAppServer({
+    dataDir: tmpDir,
+    port: 0,
+    host: '127.0.0.1',
+    nodeEnv: 'test',
+    onedrive: {
+      clientId: 'test-client-id',
+      refreshToken: 'test-refresh-token',
+      folder: 'PatitasMojadasFormosa',
+      authBaseUrl: mockUrl,
+      graphBaseUrl: mockUrl
+    }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const h = await (await fetch(`${baseUrl}/health`)).json();
+    assert.equal(h.storage, 'onedrive');
+
+    const client = await createEncryptedClient(baseUrl);
+    const created = await client.call('pets.create', {
+      kind: 'found', species: 'Perro', photoDataUrl: TINY_WEBP_DATA_URL,
+      zone: 'Maipú y Juan José Silva', size: 'Mediano', color: 'Dorado', status: 'foster', reporterPhone: '3704 55-9900'
+    });
+    assert.equal(created.status, 201);
+    assert.ok(created.data.pet.photo.startsWith('/uploads/od_ODITEM1.webp'));
+
+    // Confirmar que NO se guardó ninguna foto en el disco local del servidor
+    const localFiles = fs.existsSync(path.join(tmpDir, 'uploads')) ? fs.readdirSync(path.join(tmpDir, 'uploads')) : [];
+    assert.equal(localFiles.length, 0, 'Con OneDrive activo no deben quedar fotos en disco del servidor');
+
+    // Servir la imagen vía proxy con cabeceras seguras
+    const imgRes = await fetch(`${baseUrl}${created.data.pet.photo}`);
+    assert.equal(imgRes.status, 200);
+    assert.equal(imgRes.headers.get('content-type'), 'image/webp');
+    assert.equal(imgRes.headers.get('x-content-type-options'), 'nosniff');
+
+    // Al eliminar la publicación como admin, también se borra en OneDrive
+    const login = await client.call('auth.login', { username: 'coord_formosa', password: 'PatitasFsa#2026' });
+    assert.equal(login.status, 200);
+    const del = await client.call('admin.updatePet', { petId: created.data.pet.id, moderationStatus: 'deleted' });
+    assert.equal(del.status, 200);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.ok(deletedIds.includes('ODITEM1'), 'La foto debe eliminarse también de OneDrive al borrar la ficha');
+  } finally {
+    await new Promise((r) => server.close(r));
+    await new Promise((r) => mockGraph.close(r));
+    store.db.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

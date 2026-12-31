@@ -64,6 +64,18 @@ export function loadConfig(overrides = {}) {
     maxImageBytes: 350 * 1024,
     autoHideReportThreshold: Number(process.env.PM_AUTOHIDE_REPORTS || 3),
     sessionTtlMs: 1000 * 60 * 60 * 12,
-    bootstrapUsers
+    bootstrapUsers,
+    onedrive: {
+      tenantId: overrides.onedrive?.tenantId ?? process.env.ONEDRIVE_TENANT_ID ?? '',
+      clientId: overrides.onedrive?.clientId ?? process.env.ONEDRIVE_CLIENT_ID ?? '',
+      clientSecret: overrides.onedrive?.clientSecret ?? process.env.ONEDRIVE_CLIENT_SECRET ?? '',
+      refreshToken: overrides.onedrive?.refreshToken ?? process.env.ONEDRIVE_REFRESH_TOKEN ?? '',
+      driveId: overrides.onedrive?.driveId ?? process.env.ONEDRIVE_DRIVE_ID ?? '',
+      userId: overrides.onedrive?.userId ?? process.env.ONEDRIVE_USER_ID ?? '',
+      folder: overrides.onedrive?.folder ?? process.env.ONEDRIVE_FOLDER ?? 'PatitasMojadasFormosa',
+      ramCacheItems: Number(overrides.onedrive?.ramCacheItems ?? process.env.ONEDRIVE_RAM_CACHE ?? 150),
+      authBaseUrl: overrides.onedrive?.authBaseUrl ?? process.env.ONEDRIVE_AUTH_BASE_URL ?? '',
+      graphBaseUrl: overrides.onedrive?.graphBaseUrl ?? process.env.ONEDRIVE_GRAPH_BASE_URL ?? ''
+    }
   };
 }
