@@ -10,8 +10,6 @@ COPY package.json ./
 COPY server ./server
 COPY public ./public
 
-RUN mkdir -p /data/uploads
-
 VOLUME ["/data"]
 EXPOSE 80
 
