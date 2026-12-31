@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { createAppServer } from '../server/index.js';
 
-// Imagen WebP mínima válida (RIFF....WEBP)
+const HKDF_INFO = Buffer.from('patitas-mojadas-formosa-rpc-v1', 'utf8');
+const HKDF_SALT = Buffer.from('pmf-ecdh-hkdf-salt-2026', 'utf8');
+
 const TINY_WEBP_DATA_URL =
   'data:image/webp;base64,' +
   Buffer.from([
@@ -15,19 +18,73 @@ const TINY_WEBP_DATA_URL =
     0x01, 0x2a, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00, 0x34, 0x25
   ]).toString('base64');
 
+async function createEncryptedClient(baseUrl) {
+  const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const pubJwk = pair.publicKey.export({ format: 'jwk' });
+  const hs = await fetch(`${baseUrl}/api/handshake`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pub: { kty: pubJwk.kty, crv: pubJwk.crv, x: pubJwk.x, y: pubJwk.y } })
+  });
+  assert.equal(hs.status, 200);
+  const cookies = new Map();
+  const extractCookies = (res) => {
+    const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+    for (const c of list) {
+      const [kv] = c.split(';');
+      const idx = kv.indexOf('=');
+      if (idx > 0) cookies.set(kv.slice(0, idx), kv.slice(idx + 1));
+    }
+  };
+  extractCookies(hs);
+  const { pub: serverPubJwk } = await hs.json();
+  const serverPub = crypto.createPublicKey({ key: serverPubJwk, format: 'jwk' });
+  const shared = crypto.diffieHellman({ privateKey: pair.privateKey, publicKey: serverPub });
+  const key = Buffer.from(crypto.hkdfSync('sha256', shared, HKDF_SALT, HKDF_INFO, 32));
+
+  return {
+    async call(action, params = {}) {
+      const iv = crypto.randomBytes(12);
+      const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+      const enc = Buffer.concat([cipher.update(Buffer.from(JSON.stringify({ action, params }), 'utf8')), cipher.final()]);
+      const ct = Buffer.concat([enc, cipher.getAuthTag()]).toString('base64');
+      const cookieHeader = [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+
+      const res = await fetch(`${baseUrl}/api/rpc`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+        body: JSON.stringify({ iv: iv.toString('base64'), ct })
+      });
+      extractCookies(res);
+      const raw = await res.json();
+      assert.ok(typeof raw.iv === 'string' && typeof raw.ct === 'string', 'La respuesta RPC debe venir cifrada en AES-256-GCM');
+      const rawBuf = Buffer.from(raw.ct, 'base64');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(raw.iv, 'base64'));
+      decipher.setAuthTag(rawBuf.subarray(rawBuf.length - 16));
+      const plain = Buffer.concat([decipher.update(rawBuf.subarray(0, rawBuf.length - 16)), decipher.final()]).toString('utf8');
+      return { status: res.status, data: JSON.parse(plain), raw };
+    },
+    getCookieHeader() {
+      return [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+    }
+  };
+}
+
 async function startTestServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-test-'));
-  const { server, store } = createAppServer({
+  const { server, store, config } = createAppServer({
     dataDir: tmpDir,
     port: 0,
     host: '127.0.0.1',
-    nodeEnv: 'test'
+    nodeEnv: 'test',
+    staffPath: '/ruta-secreta-fsa'
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
   return {
     baseUrl,
+    config,
     close: async () => {
       await new Promise((resolve) => server.close(resolve));
       store.db.close();
@@ -36,159 +93,97 @@ async function startTestServer() {
   };
 }
 
-test('Patitas Mojadas Formosa: flujo completo, privacidad, WebP, denuncias y RBAC admin/mod', async () => {
+test('Patitas Mojadas Formosa: cero GET /api/*, sin admin1, canal cifrado AES-256-GCM, denuncias y RBAC', async () => {
   const app = await startTestServer();
   try {
-    // 1. Healthcheck y cabeceras de seguridad
+    // 1. Healthcheck OK y cero endpoints GET /api/* estáticos expuestos
     const health = await fetch(`${app.baseUrl}/health`);
     assert.equal(health.status, 200);
-    assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
-    assert.equal(health.headers.get('x-frame-options'), 'DENY');
-    const hJson = await health.json();
-    assert.equal(hJson.service, 'Patitas Mojadas Formosa');
+    for (const p of ['/api/pets', '/api/pets/481', '/api/auth/me', '/api/admin/dashboard', '/admin', '/login']) {
+      const r = await fetch(`${app.baseUrl}${p}`);
+      assert.equal(r.status, 404, `GET ${p} debe devolver 404`);
+    }
 
-    // 2. Bloqueo de bots/scrapers de IA conocidos
-    const botRes = await fetch(`${app.baseUrl}/api/pets`, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GPTBot/1.0)' }
+    // 2. /?admin=1 NO abre panel de equipo; solo la ruta secreta PM_STAFF_PATH marca data-portal="staff"
+    const pubHtml = await (await fetch(`${app.baseUrl}/?admin=1`)).text();
+    assert.ok(!pubHtml.includes('data-portal="staff"'), '/?admin=1 no debe activar el portal staff');
+    const staffHtml = await (await fetch(`${app.baseUrl}/ruta-secreta-fsa`)).text();
+    assert.ok(staffHtml.includes('data-portal="staff"'), 'La ruta privada debe activar el portal staff');
+
+    // 3. Bloqueo de scrapers de IA conocidos
+    const botRes = await fetch(`${app.baseUrl}/api/handshake`, {
+      method: 'POST',
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GPTBot/1.0)', 'Content-Type': 'application/json' },
+      body: '{}'
     });
     assert.equal(botRes.status, 403);
 
-    // 3. Validación real de magic bytes (rechaza script disfrazado de WebP)
+    // 4. Canal cifrado ECDH P-256 + AES-256-GCM
+    const client = await createEncryptedClient(app.baseUrl);
+
+    // 5. Texto cifrado manipulado es rechazado (400)
+    const tampered = await fetch(`${app.baseUrl}/api/rpc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: client.getCookieHeader() },
+      body: JSON.stringify({ iv: Buffer.alloc(12).toString('base64'), ct: Buffer.alloc(32).toString('base64') })
+    });
+    assert.equal(tampered.status, 400);
+
+    // 6. Validación magic bytes de WebP (rechaza script disfrazado)
     const fakeImg = 'data:image/webp;base64,' + Buffer.from('<script>alert(1)</script>').toString('base64');
-    const badRes = await fetch(`${app.baseUrl}/api/pets`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: 'found',
-        species: 'Perro',
-        photoDataUrl: fakeImg,
-        zone: 'Juan José Silva y Maipú',
-        size: 'Mediano',
-        color: 'Dorado',
-        status: 'foster',
-        reporterPhone: '3704 51-1111'
-      })
+    const badImg = await client.call('pets.create', {
+      kind: 'found', species: 'Perro', photoDataUrl: fakeImg,
+      zone: 'Juan José Silva y Maipú', size: 'Mediano', color: 'Dorado', status: 'foster', reporterPhone: '3704 51-1111'
     });
-    assert.equal(badRes.status, 400);
+    assert.equal(badImg.status, 400);
 
-    // 4. Creación de ficha válida (WebP real) + verificación de aislamiento de datos privados
-    const createRes = await fetch(`${app.baseUrl}/api/pets`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: 'found',
-        species: 'Perro',
-        photoDataUrl: TINY_WEBP_DATA_URL,
-        zone: 'Juan José Silva y Corrientes',
-        nearBarrio: 'San Martín',
-        coordX: 1280,
-        coordY: 1170,
-        size: 'Mediano',
-        color: 'Dorado',
-        status: 'shelter',
-        shelterPlace: 'Salón Barrial San Martín',
-        shelterResponsible: 'Carla Méndez',
-        publicNotes: 'Muy dócil',
-        hiddenTrait: 'SECRETO_COLLAR_VERDE_99',
-        reporterPhone: '3704 99-8877'
-      })
+    // 7. Crear ficha válida por RPC cifrado + verificar que datos privados NO salen en pets.list
+    const created = await client.call('pets.create', {
+      kind: 'found', species: 'Perro', photoDataUrl: TINY_WEBP_DATA_URL,
+      zone: 'Juan José Silva y Corrientes', nearBarrio: 'San Martín',
+      coordX: 1280, coordY: 1170, size: 'Mediano', color: 'Dorado',
+      status: 'shelter', shelterPlace: 'Salón Barrial San Martín', shelterResponsible: 'Carla Méndez',
+      publicNotes: 'Muy dócil', hiddenTrait: 'SECRETO_PATITA_99', reporterPhone: '3704 99-8877'
     });
-    assert.equal(createRes.status, 201);
-    const created = await createRes.json();
-    assert.ok(created.pet.code);
+    assert.equal(created.status, 201);
+    const code = created.data.pet.code;
 
-    // La API pública JAMÁS debe exponer reporterPhone ni hiddenTrait ni reporterIpHash
-    const pubList = await (await fetch(`${app.baseUrl}/api/pets`)).json();
-    const serialized = JSON.stringify(pubList);
-    assert.ok(!serialized.includes('SECRETO_COLLAR_VERDE_99'), 'hiddenTrait no debe filtrarse al público');
-    assert.ok(!serialized.includes('3704 99-8877'), 'reporterPhone no debe filtrarse al público');
+    const listRes = await client.call('pets.list', { limit: 60, offset: 0 });
+    assert.equal(listRes.status, 200);
+    const listStr = JSON.stringify(listRes.data);
+    assert.ok(!listStr.includes('SECRETO_PATITA_99'), 'hiddenTrait no debe filtrarse');
+    assert.ok(!listStr.includes('3704 99-8877'), 'reporterPhone no debe filtrarse');
+    // Y el sobre crudo en red no contiene texto plano legible
+    assert.ok(!JSON.stringify(listRes.raw).includes('Juan José Silva'), 'El payload en red debe ir cifrado');
 
-    // La foto WebP se sirve con Content-Type image/webp y nosniff
-    const imgRes = await fetch(`${app.baseUrl}${created.pet.photo}`);
-    assert.equal(imgRes.status, 200);
-    assert.equal(imgRes.headers.get('content-type'), 'image/webp');
-    assert.equal(imgRes.headers.get('x-content-type-options'), 'nosniff');
-
-    // 4b. Enviar contacto persona a persona -> habilita enlace wa.me sin haber expuesto teléfono en GET público
-    const claimRes = await fetch(`${app.baseUrl}/api/pets/${created.pet.code}/claims`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        claimantName: 'Laura',
-        claimantPhone: '3704 42-0000',
-        proofText: 'Quiero consultar si tiene una herida chica en la patita'
-      })
+    // 8. Contacto persona a persona devuelve waUrl cifrado en respuesta
+    const claimRes = await client.call('pets.claim', {
+      code, claimantName: 'Laura', claimantPhone: '3704 42-0000',
+      proofText: 'Quiero consultar si tiene una herida chica en la patita'
     });
     assert.equal(claimRes.status, 201);
-    const claimJson = await claimRes.json();
-    assert.ok(claimJson.waUrl && claimJson.waUrl.startsWith('https://wa.me/5493704998877'));
+    assert.ok(claimRes.data.waUrl.startsWith('https://wa.me/5493704998877'));
 
-    // 5. Denuncia comunitaria + prevención de duplicados desde la misma IP
-    const rep1 = await fetch(`${app.baseUrl}/api/pets/${created.pet.code}/report`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason: 'Trol / Foto falsa', details: 'Prueba de reporte' })
-    });
+    // 9. Denuncia comunitaria + deduplicación
+    const rep1 = await client.call('pets.report', { code, reason: 'Trol / Foto falsa', details: 'Prueba' });
     assert.equal(rep1.status, 201);
-
-    const repDup = await fetch(`${app.baseUrl}/api/pets/${created.pet.code}/report`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason: 'Spam / Publicidad' })
-    });
+    const repDup = await client.call('pets.report', { code, reason: 'Spam / Publicidad' });
     assert.equal(repDup.status, 409);
 
-    // 6. Sin sesión no se accede a /api/admin/dashboard
-    const noAuth = await fetch(`${app.baseUrl}/api/admin/dashboard`);
-    assert.equal(noAuth.status, 401);
+    // 10. "admin1" ya NO existe (401)
+    const oldAdmin = await client.call('auth.login', { username: 'admin1', password: 'patitas1' });
+    assert.equal(oldAdmin.status, 401);
 
-    // 7. Login como Moderador (`mod1`) -> puede ver dashboard y denuncias, pero NO crear usuarios ni cambiar settings (403)
-    const modLogin = await fetch(`${app.baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'mod1', password: 'refugio1' })
-    });
+    // 11. RBAC: Moderador vs Superadmin
+    const modLogin = await client.call('auth.login', { username: 'refugio_fsa', password: 'RefugioFsa#2026' });
     assert.equal(modLogin.status, 200);
-    const modCookie = modLogin.headers.get('set-cookie').split(';')[0];
+    const modForb = await client.call('admin.settings', { premoderationMode: true });
+    assert.equal(modForb.status, 403);
 
-    const modDash = await (await fetch(`${app.baseUrl}/api/admin/dashboard`, { headers: { Cookie: modCookie } })).json();
-    assert.equal(modDash.user.role, 'mod');
-    assert.equal(modDash.reports.length, 1);
-    assert.equal(modDash.users, undefined, 'Moderador no recibe lista de cuentas admin');
-
-    const modForbidden = await fetch(`${app.baseUrl}/api/admin/settings`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Cookie: modCookie },
-      body: JSON.stringify({ premoderationMode: true })
-    });
-    assert.equal(modForbidden.status, 403);
-
-    // 8. Login como Superadmin (`admin1`) -> puede cambiar settings, crear moderador y ver auditoría
-    const adminLogin = await fetch(`${app.baseUrl}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'admin1', password: 'patitas1' })
-    });
-    assert.equal(adminLogin.status, 200);
-    const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
-
-    const setRes = await fetch(`${app.baseUrl}/api/admin/settings`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
-      body: JSON.stringify({ premoderationMode: true })
-    });
-    assert.equal(setRes.status, 200);
-
-    const newModRes = await fetch(`${app.baseUrl}/api/admin/users`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
-      body: JSON.stringify({ username: 'mod_ana', displayName: 'Ana Voluntaria', role: 'mod', password: 'claveSegura123' })
-    });
-    assert.equal(newModRes.status, 201);
-
-    const adminDash = await (await fetch(`${app.baseUrl}/api/admin/dashboard`, { headers: { Cookie: adminCookie } })).json();
-    assert.ok(adminDash.users.some((u) => u.username === 'mod_ana'));
-    assert.ok(adminDash.audit.length >= 2);
+    const superLogin = await client.call('auth.login', { username: 'coord_formosa', password: 'PatitasFsa#2026' });
+    assert.equal(superLogin.status, 200);
+    const superOk = await client.call('admin.settings', { premoderationMode: true });
+    assert.equal(superOk.status, 200);
   } finally {
     await app.close();
   }

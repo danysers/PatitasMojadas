@@ -34,13 +34,17 @@ jobs:
       - name: Verificar la app antes de publicarla
         run: |
           docker run -d --name preview -p 127.0.0.1:8080:80 \
-            -e PM_ADMIN1_PASS="ci-smoke-pass-1" \
+            -e PM_SUPER_USER="ci_coord" \
+            -e PM_SUPER_PASS="ci-smoke-pass-2026" \
+            -e PM_STAFF_PATH="/panel-ci-privado" \
             "$IMAGE:$GITHUB_SHA"
           trap 'docker rm -f preview' EXIT
           curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 http://127.0.0.1:8080/health | grep -q 'Patitas Mojadas Formosa'
           curl --fail --silent --show-error http://127.0.0.1:8080/ -o page.html
           grep -q 'Patitas Mojadas Formosa' page.html
-          curl --fail --silent --show-error http://127.0.0.1:8080/api/pets | grep -q '"pets"'
+          # Confirmar que NO existen endpoints GET /api/* estáticos expuestos
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/pets)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/admin)" = "404"
           curl --fail --silent --show-error http://127.0.0.1:8080/favicon.ico -o icon.ico
           cmp public/favicon.ico icon.ico
       - name: Publicar la versión validada

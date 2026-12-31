@@ -6,11 +6,48 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
 export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 
+function normalizeStaffPath(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '/gestion-interna-pmf';
+  const clean = '/' + s.replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9/_-]/g, '');
+  return clean.length >= 6 ? clean : '/gestion-interna-pmf';
+}
+
 export function loadConfig(overrides = {}) {
   const isProd = (overrides.nodeEnv || process.env.NODE_ENV) === 'production';
   const dataDir = path.resolve(overrides.dataDir || process.env.DATA_DIR || path.join(ROOT_DIR, 'data'));
   const uploadsDir = path.join(dataDir, 'uploads');
   const dbPath = path.join(dataDir, 'patitas.db');
+
+  // Ruta privada del panel de equipo (configurable por variable de entorno, nunca ?admin=1)
+  const staffPath = normalizeStaffPath(overrides.staffPath || process.env.PM_STAFF_PATH || '/gestion-interna-pmf');
+
+  // Cuentas iniciales: sin usuarios obvios tipo "admin1". En producción SOLO se crean si están en variables de entorno.
+  const bootstrapUsers = [];
+  const candidates = [
+    {
+      username: overrides.superUser || process.env.PM_SUPER_USER || (isProd ? '' : 'coord_formosa'),
+      password: overrides.superPass || process.env.PM_SUPER_PASS || (isProd ? '' : 'PatitasFsa#2026'),
+      role: 'admin',
+      displayName: process.env.PM_SUPER_NAME || 'Coordinación General'
+    },
+    {
+      username: overrides.super2User || process.env.PM_SUPER2_USER || '',
+      password: overrides.super2Pass || process.env.PM_SUPER2_PASS || '',
+      role: 'admin',
+      displayName: process.env.PM_SUPER2_NAME || 'Coordinación 2'
+    },
+    {
+      username: overrides.modUser || process.env.PM_MOD_USER || (isProd ? '' : 'refugio_fsa'),
+      password: overrides.modPass || process.env.PM_MOD_PASS || (isProd ? '' : 'RefugioFsa#2026'),
+      role: 'mod',
+      displayName: process.env.PM_MOD_NAME || 'Moderador Refugios'
+    }
+  ];
+
+  for (const c of candidates) {
+    if (c.username && c.password) bootstrapUsers.push(c);
+  }
 
   return {
     isProd,
@@ -19,32 +56,14 @@ export function loadConfig(overrides = {}) {
     dataDir,
     uploadsDir,
     dbPath,
+    staffPath,
     siteDomain: process.env.SITE_DOMAIN || 'patitasmojadas.codss.com.ar',
     trustProxy: process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1',
     ipSalt: process.env.PM_IP_SALT || crypto.createHash('sha256').update(dataDir + ':pm-formosa').digest('hex'),
-    maxJsonBytes: 600 * 1024, // 600 KB max request body (covers 350 KB WebP in base64 + fields)
-    maxImageBytes: 350 * 1024, // 350 KB max decoded image
+    maxJsonBytes: 750 * 1024, // 750 KB (sobre encriptado AES-GCM de fotos WebP <= 350 KB)
+    maxImageBytes: 350 * 1024,
     autoHideReportThreshold: Number(process.env.PM_AUTOHIDE_REPORTS || 3),
-    sessionTtlMs: 1000 * 60 * 60 * 12, // 12 horas
-    bootstrapUsers: [
-      {
-        username: process.env.PM_ADMIN1_USER || 'admin1',
-        password: process.env.PM_ADMIN1_PASS || (isProd ? '' : 'patitas1'),
-        role: 'admin',
-        displayName: process.env.PM_ADMIN1_NAME || 'Superadmin 1'
-      },
-      {
-        username: process.env.PM_ADMIN2_USER || 'admin2',
-        password: process.env.PM_ADMIN2_PASS || (isProd ? '' : 'patitas2'),
-        role: 'admin',
-        displayName: process.env.PM_ADMIN2_NAME || 'Superadmin 2'
-      },
-      {
-        username: process.env.PM_MOD1_USER || 'mod1',
-        password: process.env.PM_MOD1_PASS || (isProd ? '' : 'refugio1'),
-        role: 'mod',
-        displayName: process.env.PM_MOD1_NAME || 'Moderador Refugios'
-      }
-    ]
+    sessionTtlMs: 1000 * 60 * 60 * 12,
+    bootstrapUsers
   };
 }

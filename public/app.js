@@ -52,15 +52,92 @@
     color: 'Todos'
   };
 
-  // ==================== API HELPER ====================
-  async function api(url, opts = {}) {
-    const res = await fetch(url, {
+  // ==================== CANAL ENCRIPTADO WEBCRYPTO (ECDH P-256 + HKDF + AES-256-GCM) ====================
+  const HKDF_INFO = new TextEncoder().encode('patitas-mojadas-formosa-rpc-v1');
+  const HKDF_SALT = new TextEncoder().encode('pmf-ecdh-hkdf-salt-2026');
+  let aesKeyPromise = null;
+
+  function bytesToB64(bytes) {
+    let bin = '';
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const chunk = 0x8000;
+    for (let i = 0; i < arr.length; i += chunk) {
+      bin += String.fromCharCode(...arr.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function initCryptoChannel() {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const clientPubJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const res = await fetch('/api/handshake', {
+      method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-      ...opts
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pub: { kty: clientPubJwk.kty, crv: clientPubJwk.crv, x: clientPubJwk.x, y: clientPubJwk.y } })
     });
-    let data = {};
-    try { data = await res.json(); } catch { /* ignore */ }
+    if (!res.ok) throw new Error('No se pudo establecer el canal cifrado.');
+    const { pub: serverPubJwk } = await res.json();
+    const serverPubKey = await crypto.subtle.importKey('jwk', serverPubJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const sharedBits = await crypto.subtle.deriveBits({ name: 'ECDH', public: serverPubKey }, pair.privateKey, 256);
+    const hkdfBase = await crypto.subtle.importKey('raw', sharedBits, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: HKDF_SALT, info: HKDF_INFO },
+      hkdfBase,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  function getChannelKey(forceNew = false) {
+    if (forceNew || !aesKeyPromise) {
+      aesKeyPromise = initCryptoChannel().catch((err) => {
+        aesKeyPromise = null;
+        throw err;
+      });
+    }
+    return aesKeyPromise;
+  }
+
+  async function rpc(action, params = {}, retried = false) {
+    const key = await getChannelKey(false);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plain = new TextEncoder().encode(JSON.stringify({ action, params }));
+    const encBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
+
+    const res = await fetch('/api/rpc', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ iv: bytesToB64(iv), ct: bytesToB64(encBuf) })
+    });
+
+    if (res.status === 440 && !retried) {
+      await getChannelKey(true);
+      return rpc(action, params, true);
+    }
+
+    let raw = {};
+    try { raw = await res.json(); } catch { /* ignore */ }
+
+    let data = raw;
+    if (raw && typeof raw.iv === 'string' && typeof raw.ct === 'string') {
+      const decBuf = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: b64ToBytes(raw.iv) },
+        key,
+        b64ToBytes(raw.ct)
+      );
+      data = JSON.parse(new TextDecoder().decode(decBuf));
+    }
+
     if (!res.ok) {
       throw new Error(data.error || `Error ${res.status}`);
     }
@@ -138,7 +215,7 @@
 
   async function refreshPublicPets() {
     try {
-      const data = await api('/api/pets?limit=60&offset=0');
+      const data = await rpc('pets.list', { limit: 60, offset: 0 });
       state.pets = data.pets || [];
       state.activeCount = data.activeCount || 0;
       state.reunitedCount = data.reunitedCount || 0;
@@ -164,12 +241,11 @@
     if (target) target.classList.remove('hidden');
 
     try {
-      const url = new URL(window.location.href);
-      if (viewName === 'detail' && selectedPetCode) url.searchParams.set('ficha', selectedPetCode);
-      else url.searchParams.delete('ficha');
-      if (viewName === 'admin') url.searchParams.set('admin', '1');
-      else url.searchParams.delete('admin');
-      window.history.replaceState({}, '', url.toString());
+      if (viewName !== 'admin') {
+        const url = new URL(window.location.origin + '/');
+        if (viewName === 'detail' && selectedPetCode) url.searchParams.set('ficha', selectedPetCode);
+        window.history.replaceState({}, '', url.toString());
+      }
     } catch { /* ignore */ }
 
     renderGlobalChrome();
@@ -445,7 +521,7 @@
     let pet = state.pets.find((p) => p.code === selectedPetCode) || state.currentDetailPet;
     if (!pet || pet.code !== selectedPetCode) {
       try {
-        const res = await api(`/api/pets/${encodeURIComponent(selectedPetCode)}`);
+        const res = await rpc('pets.get', { code: selectedPetCode });
         pet = res.pet;
       } catch {
         showToast(`No encontramos la ficha #${selectedPetCode}`);
@@ -701,7 +777,7 @@
   async function loadAndRenderAdmin() {
     if (!state.authUser) {
       try {
-        const me = await api('/api/auth/me');
+        const me = await rpc('auth.me');
         state.authUser = me.user;
       } catch {
         state.authUser = null;
@@ -714,7 +790,7 @@
     if (!state.authUser) return;
 
     try {
-      const dash = await api('/api/admin/dashboard');
+      const dash = await rpc('admin.dashboard');
       state.adminData = dash;
       state.authUser = dash.user;
       renderAdminDashboard();
@@ -790,7 +866,7 @@
         btnKeep.className = 'btn btn--green btn--sm';
         btnKeep.textContent = 'Aprobar / Restaurar ficha';
         btnKeep.addEventListener('click', async () => {
-          await api(`/api/admin/pets/${r.pet_id}`, { method: 'PATCH', body: JSON.stringify({ moderationStatus: 'approved' }) });
+          await rpc('admin.updatePet', { petId: r.pet_id, moderationStatus: 'approved' });
           showToast(`Ficha #${r.pet_code} restaurada`);
           await Promise.all([loadAndRenderAdmin(), refreshPublicPets()]);
         });
@@ -800,7 +876,7 @@
         btnDel.className = 'btn btn--red btn--sm';
         btnDel.textContent = 'Eliminar publicación';
         btnDel.addEventListener('click', async () => {
-          await api(`/api/admin/pets/${r.pet_id}`, { method: 'PATCH', body: JSON.stringify({ moderationStatus: 'deleted' }) });
+          await rpc('admin.updatePet', { petId: r.pet_id, moderationStatus: 'deleted' });
           showToast(`Ficha #${r.pet_code} eliminada`);
           await Promise.all([loadAndRenderAdmin(), refreshPublicPets()]);
         });
@@ -813,8 +889,8 @@
           btnBan.className = 'btn btn--outline btn--sm';
           btnBan.textContent = 'Eliminar y bloquear IP';
           btnBan.addEventListener('click', async () => {
-            await api(`/api/admin/pets/${r.pet_id}`, { method: 'PATCH', body: JSON.stringify({ moderationStatus: 'deleted' }) });
-            await api('/api/admin/bans', { method: 'POST', body: JSON.stringify({ ipHash: r.reporter_ip_hash, reason: `Ficha #${r.pet_code}: ${r.reason}` }) });
+            await rpc('admin.updatePet', { petId: r.pet_id, moderationStatus: 'deleted' });
+            await rpc('admin.banIp', { ipHash: r.reporter_ip_hash, reason: `Ficha #${r.pet_code}: ${r.reason}` });
             showToast(`Ficha #${r.pet_code} eliminada e IP bloqueada`);
             await Promise.all([loadAndRenderAdmin(), refreshPublicPets()]);
           });
@@ -873,9 +949,9 @@
         okBtn.className = 'btn btn--whatsapp btn--sm';
         okBtn.textContent = 'Confirmar reencuentro y abrir WhatsApp';
         okBtn.addEventListener('click', async () => {
-          await api(`/api/admin/claims/${claim.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'verified' }) });
+          await rpc('admin.updateClaim', { claimId: claim.id, status: 'verified' });
           const waNum = cleanPhoneForWa(claim.claimant_phone);
-          const msg = `Hola ${claim.claimant_name}, te escribimos de Patitas Mojadas Formosa por la ficha #${claim.pet_code}. Confirmamos la seña oculta. Contacto de resguardo: ${claim.reporter_phone}.`;
+          const msg = `Hola ${claim.claimant_name}, te escribimos de Patitas Mojadas Formosa por la ficha #${claim.pet_code}. Confirmamos el reencuentro. Contacto de resguardo: ${claim.reporter_phone}.`;
           if (waNum) window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
           showToast(`Reencuentro confirmado para #${claim.pet_code}`);
           await Promise.all([loadAndRenderAdmin(), refreshPublicPets()]);
@@ -886,7 +962,7 @@
         noBtn.className = 'btn btn--outline btn--sm';
         noBtn.textContent = 'Descartar';
         noBtn.addEventListener('click', async () => {
-          await api(`/api/admin/claims/${claim.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'rejected' }) });
+          await rpc('admin.updateClaim', { claimId: claim.id, status: 'rejected' });
           showToast('Reclamo descartado');
           await loadAndRenderAdmin();
         });
@@ -963,7 +1039,7 @@
         sel.appendChild(opt);
       });
       sel.addEventListener('change', async () => {
-        await api(`/api/admin/pets/${pet.id}`, { method: 'PATCH', body: JSON.stringify({ status: sel.value }) });
+        await rpc('admin.updatePet', { petId: pet.id, status: sel.value });
         showToast(`Ficha #${pet.code} actualizada`);
         await Promise.all([loadAndRenderAdmin(), refreshPublicPets()]);
       });
@@ -976,7 +1052,7 @@
         appBtn.className = 'btn btn--green btn--xs';
         appBtn.textContent = 'Aprobar';
         appBtn.addEventListener('click', async () => {
-          await api(`/api/admin/pets/${pet.id}`, { method: 'PATCH', body: JSON.stringify({ moderationStatus: 'approved' }) });
+          await rpc('admin.updatePet', { petId: pet.id, moderationStatus: 'approved' });
           showToast(`Ficha #${pet.code} aprobada`);
           await Promise.all([loadAndRenderAdmin(), refreshPublicPets()]);
         });
@@ -988,7 +1064,7 @@
       delBtn.className = 'btn btn--outline btn--xs';
       delBtn.textContent = 'Ocultar';
       delBtn.addEventListener('click', async () => {
-        await api(`/api/admin/pets/${pet.id}`, { method: 'PATCH', body: JSON.stringify({ moderationStatus: 'deleted' }) });
+        await rpc('admin.updatePet', { petId: pet.id, moderationStatus: 'deleted' });
         showToast(`Ficha #${pet.code} ocultada`);
         await Promise.all([loadAndRenderAdmin(), refreshPublicPets()]);
       });
@@ -1015,7 +1091,7 @@
           btn.className = 'btn btn--outline btn--xs';
           btn.textContent = u.active ? 'Desactivar' : 'Reactivar';
           btn.addEventListener('click', async () => {
-            await api(`/api/admin/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ active: !u.active }) });
+            await rpc('admin.toggleUser', { userId: u.id, active: !u.active });
             showToast(`Cuenta @${u.username} actualizada`);
             await loadAndRenderAdmin();
           });
@@ -1039,7 +1115,7 @@
           btn.className = 'btn btn--outline btn--xs';
           btn.textContent = 'Desbloquear';
           btn.addEventListener('click', async () => {
-            await api(`/api/admin/bans/${b.ip_hash}`, { method: 'DELETE' });
+            await rpc('admin.unbanIp', { ipHash: b.ip_hash });
             showToast('IP desbloqueada');
             await loadAndRenderAdmin();
           });
@@ -1065,7 +1141,6 @@
     if (viewHistory.length > 1) { viewHistory.pop(); navigate(viewHistory[viewHistory.length - 1], { back: true }); }
     else navigate('home', { replace: true });
   });
-  $('btn-discreet-admin').addEventListener('click', () => navigate('admin'));
   $('btn-go-found').addEventListener('click', () => { reportMode = 'found'; navigate('report'); });
   $('btn-go-lost').addEventListener('click', () => { reportMode = 'lost'; navigate('report'); });
   $('btn-go-search').addEventListener('click', () => { filters.tab = 'all'; navigate('search'); });
@@ -1083,7 +1158,7 @@
       return;
     }
     try {
-      const res = await api(`/api/pets/${encodeURIComponent(raw)}`);
+      const res = await rpc('pets.get', { code: raw });
       err.classList.add('hidden');
       $('code-lookup-input').value = '';
       selectedPetCode = res.pet.code;
@@ -1261,26 +1336,23 @@
     submitBtn.disabled = true;
     err.classList.add('hidden');
     try {
-      const created = await api('/api/pets', {
-        method: 'POST',
-        body: JSON.stringify({
-          website: $('report-hp').value,
-          kind: isLost ? 'lost' : 'found',
-          species: draftSpecies,
-          photoDataUrl: draftPhotoDataUrl,
-          zone,
-          nearBarrio: coords.barrio || 'Formosa',
-          coordX: coords.x,
-          coordY: coords.y,
-          size: draftSize,
-          color: draftColor,
-          status: finalStatus,
-          shelterPlace,
-          shelterResponsible,
-          publicNotes: $('report-notes').value.trim(),
-          hiddenTrait: $('report-hidden-trait').value.trim(),
-          reporterPhone: phone
-        })
+      const created = await rpc('pets.create', {
+        website: $('report-hp').value,
+        kind: isLost ? 'lost' : 'found',
+        species: draftSpecies,
+        photoDataUrl: draftPhotoDataUrl,
+        zone,
+        nearBarrio: coords.barrio || 'Formosa',
+        coordX: coords.x,
+        coordY: coords.y,
+        size: draftSize,
+        color: draftColor,
+        status: finalStatus,
+        shelterPlace,
+        shelterResponsible,
+        publicNotes: $('report-notes').value.trim(),
+        hiddenTrait: $('report-hidden-trait').value.trim(),
+        reporterPhone: phone
       });
       lastCreatedPet = created;
       selectedPetCode = created.pet.code;
@@ -1400,15 +1472,13 @@
     btn.disabled = true;
     err.classList.add('hidden');
     try {
-      const res = await api(`/api/pets/${encodeURIComponent(pet.code)}/claims`, {
-        method: 'POST',
-        body: JSON.stringify({
-          website: $('claim-hp').value,
-          claimantName: $('claim-name').value.trim(),
-          claimantPhone: $('claim-phone').value.trim(),
-          proofText: $('claim-proof').value.trim(),
-          proofPhotoDataUrl: claimPhotoDataUrl
-        })
+      const res = await rpc('pets.claim', {
+        code: pet.code,
+        website: $('claim-hp').value,
+        claimantName: $('claim-name').value.trim(),
+        claimantPhone: $('claim-phone').value.trim(),
+        proofText: $('claim-proof').value.trim(),
+        proofPhotoDataUrl: claimPhotoDataUrl
       });
       $('claim-sent-desc').textContent = res.message;
       const waBtn = $('btn-claim-open-wa');
@@ -1451,9 +1521,10 @@
     btn.disabled = true;
     err.classList.add('hidden');
     try {
-      const res = await api(`/api/pets/${encodeURIComponent(pet.code)}/report`, {
-        method: 'POST',
-        body: JSON.stringify({ reason, details: $('abuse-details').value.trim() })
+      const res = await rpc('pets.report', {
+        code: pet.code,
+        reason,
+        details: $('abuse-details').value.trim()
       });
       closeAbuseModal();
       showToast(res.message);
@@ -1475,12 +1546,9 @@
     const err = $('admin-login-error');
     err.classList.add('hidden');
     try {
-      const res = await api('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({
-          username: $('admin-user-input').value.trim(),
-          password: $('admin-pass-input').value
-        })
+      const res = await rpc('auth.login', {
+        username: $('admin-user-input').value.trim(),
+        password: $('admin-pass-input').value
       });
       $('admin-login-form').reset();
       state.authUser = res.user;
@@ -1493,7 +1561,7 @@
   });
 
   $('btn-admin-logout').addEventListener('click', async () => {
-    await api('/api/auth/logout', { method: 'POST' });
+    await rpc('auth.logout');
     state.authUser = null;
     state.adminData = null;
     renderGlobalChrome();
@@ -1511,13 +1579,13 @@
   });
 
   $('toggle-emergency').addEventListener('change', async (e) => {
-    await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ emergencyMode: e.target.checked }) });
+    await rpc('admin.settings', { emergencyMode: e.target.checked });
     await refreshPublicPets();
-    showToast(e.target.checked ? 'Modo Emergencia activado' : 'Modo Emergencia desactivado');
+    showToast(e.target.checked ? 'Franja superior activada' : 'Franja superior ocultada');
   });
 
   $('toggle-premoderation').addEventListener('change', async (e) => {
-    await api('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ premoderationMode: e.target.checked }) });
+    await rpc('admin.settings', { premoderationMode: e.target.checked });
     showToast(e.target.checked ? 'Pre-moderación obligatoria activada' : 'Publicación directa activada');
   });
 
@@ -1526,14 +1594,11 @@
     const err = $('create-user-error');
     err.classList.add('hidden');
     try {
-      await api('/api/admin/users', {
-        method: 'POST',
-        body: JSON.stringify({
-          username: $('new-user-username').value.trim(),
-          displayName: $('new-user-name').value.trim(),
-          role: $('new-user-role').value,
-          password: $('new-user-pass').value
-        })
+      await rpc('admin.createUser', {
+        username: $('new-user-username').value.trim(),
+        displayName: $('new-user-name').value.trim(),
+        role: $('new-user-role').value,
+        password: $('new-user-pass').value
       });
       $('create-user-form').reset();
       showToast('Usuario creado correctamente');
@@ -1550,12 +1615,12 @@
 
   async function init() {
     updateOnlineStatus();
-    await refreshPublicPets();
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('admin') === '1' || window.location.hash === '#admin') {
+    if (document.body.dataset.portal === 'staff') {
       navigate('admin', { replace: true });
       return;
     }
+    await refreshPublicPets();
+    const params = new URLSearchParams(window.location.search);
     const code = params.get('ficha');
     if (code && /^\d+$/.test(code.replace(/^#/, ''))) {
       selectedPetCode = code.replace(/^#/, '');
