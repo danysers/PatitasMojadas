@@ -1,0 +1,9 @@
+.git
+.github
+data
+tests
+node_modules
+*.md
+.env*
+.DS_Store
+Thumbs.db

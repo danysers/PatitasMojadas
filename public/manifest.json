@@ -1,0 +1,17 @@
+{
+  "name": "Patitas Mojadas Formosa",
+  "short_name": "Patitas Formosa",
+  "description": "Colaboradores de la Ciudad de Formosa y alrededores para reunir animales perdidos con sus familias.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#c62828",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "48x48",
+      "type": "image/x-icon"
+    }
+  ]
+}

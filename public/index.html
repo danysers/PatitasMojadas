@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf9f6">
+  <link rel="canonical" href="https://patitasmojadas.codss.com.ar/">
+  <title>Patitas Mojadas Formosa · Animales perdidos y encontrados</title>
+  <meta name="description" content="Patitas Mojadas Formosa: Colaboradores de la Ciudad de Formosa y alrededores para reunir animales perdidos con sus familias.">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== TOPBAR (SIN ACCESO ADMIN PÚBLICO) ==================== -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-back" class="icon-btn hidden" type="button" aria-label="Volver">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        </button>
+        <button id="btn-home" class="brand-btn" type="button" aria-label="Ir al inicio de Patitas Mojadas Formosa">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="7.5" cy="9.5" r="2.1"/>
+              <circle cx="12" cy="7.2" r="2.1"/>
+              <circle cx="16.5" cy="9.5" r="2.1"/>
+              <path d="M12 12.2c-3.1 0-5.4 2.2-5.4 4.5 0 1.4 1.1 2.3 2.5 2.3 1.1 0 1.9-.4 2.9-.4s1.8.4 2.9.4c1.4 0 2.5-.9 2.5-2.3 0-2.3-2.3-4.5-5.4-4.5z"/>
+            </svg>
+          </span>
+          <span class="brand-wordmark">Patitas Mojadas <span>Formosa</span></span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <span id="live-stats-pill" class="stats-pill">Cargando…</span>
+        <span id="admin-active-pill" class="admin-pill hidden">Equipo</span>
+      </div>
+    </header>
+
+    <!-- ==================== BANNERS ==================== -->
+    <div id="emergency-banner" class="emergency-banner" role="status">
+      <span class="emergency-dot" aria-hidden="true"></span>
+      <span><strong>Publicá a un animalito perdido en 30 segundos.</strong> Sin crear cuenta ni registro.</span>
+    </div>
+
+    <div id="offline-banner" class="offline-banner hidden" role="status">
+      <span>Sin conexión a internet: revisá tu señal para enviar o actualizar fichas.</span>
+    </div>
+
+    <main class="main-content">
+      <!-- ==================== VISTA 1: PORTADA ==================== -->
+      <section id="view-home" class="view">
+        <div class="hero-clean">
+          <div class="hero-eyebrow">Patitas Mojadas Formosa · Ciudad de Formosa y alrededores</div>
+          <h1>Encontrá o reportá un animalito en segundos</h1>
+          <p class="hero-lead">Publicá rápido si resguardaste o perdiste un animal, o buscá entre todos los reportes activos de la ciudad y zonas rurales cercanas.</p>
+
+          <div class="hero-actions-stack">
+            <div class="hero-actions-top">
+              <button id="btn-go-found" class="giant-action giant-action--found" type="button">
+                <span class="giant-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </span>
+                <span class="giant-copy">
+                  <span class="giant-title">Encontré un animalito</span>
+                  <span class="giant-sub">Subí foto y marcá dónde está</span>
+                </span>
+                <svg class="giant-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+
+              <button id="btn-go-lost" class="giant-action giant-action--lost" type="button">
+                <span class="giant-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </span>
+                <span class="giant-copy">
+                  <span class="giant-title">Perdí a mi animalito</span>
+                  <span class="giant-sub">Publicá alerta para que te avisen</span>
+                </span>
+                <svg class="giant-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+            </div>
+
+            <button id="btn-go-search" class="giant-action giant-action--search" type="button">
+              <span class="giant-icon" aria-hidden="true">
+                <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </span>
+              <span class="giant-copy">
+                <span class="giant-title">Busco a mi animalito</span>
+                <span class="giant-sub">Ver lista completa de fichas activas, filtros y mapa de Formosa</span>
+              </span>
+              <svg class="giant-arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="utility-strip">
+          <form id="code-lookup-form" class="code-lookup">
+            <label for="code-lookup-input" class="code-lookup-label">¿Te pasaron un número de ficha por WhatsApp?</label>
+            <div class="code-lookup-row">
+              <div class="code-input-wrap">
+                <span class="code-hash">#</span>
+                <input id="code-lookup-input" type="text" inputmode="numeric" maxlength="6" placeholder="Ej: 481" autocomplete="off">
+              </div>
+              <button class="btn btn--green" type="submit">Abrir ficha</button>
+            </div>
+            <p id="code-lookup-error" class="inline-error hidden"></p>
+          </form>
+
+          <div class="reunited-card">
+            <div class="reunited-num" id="home-reunited-count">0</div>
+            <div class="reunited-copy">
+              <strong>Reencuentros logrados</strong>
+              <span>Confirmados con seña oculta y entrega coordinada en Formosa.</span>
+            </div>
+            <button id="btn-go-map-shortcut" class="btn btn--soft-green" type="button">Abrir mapa</button>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2>Reportes activos recientes</h2>
+          <button id="btn-see-all" class="link-btn" type="button">Ver todos →</button>
+        </div>
+        <div id="home-recent-grid" class="pet-grid"></div>
+        <div id="home-empty" class="empty-state hidden">
+          <p>Todavía no hay reportes cargados en el servidor. Podés publicar el primero arriba.</p>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 2: REPORTAR (ENCONTRÉ O PERDÍ) ==================== -->
+      <section id="view-report" class="view hidden">
+        <div class="view-header">
+          <h2 id="report-heading">Encontré un animalito</h2>
+          <p id="report-subheading">La foto se convierte a WebP liviano en tu celular y se borran sus metadatos antes de subir.</p>
+        </div>
+
+        <form id="report-form" class="card-form" novalidate>
+          <!-- Honeypot invisible contra bots -->
+          <input id="report-hp" name="website" type="text" class="sr-only" tabindex="-1" autocomplete="off">
+
+          <div class="field-group">
+            <span class="field-label">1. ¿Qué animalito es?</span>
+            <div class="pill-row" id="species-pills">
+              <button type="button" class="pill active" data-species="Perro">Perro</button>
+              <button type="button" class="pill" data-species="Gato">Gato</button>
+              <button type="button" class="pill" data-species="Otro">Otro</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">2. Foto clara <span class="req">*</span></span>
+            <label for="report-photo-input" class="photo-dropzone" id="photo-dropzone">
+              <input id="report-photo-input" type="file" accept="image/*" capture="environment" class="sr-only">
+              <div id="photo-empty-state" class="photo-empty">
+                <span class="photo-circle">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </span>
+                <strong>Sacar foto o elegir de galería</strong>
+                <span>Se convierte automáticamente a <strong>WebP</strong> liviano (máx. 350 KB, sin metadatos GPS)</span>
+              </div>
+              <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
+                <img id="photo-preview-img" alt="Vista previa de la foto">
+                <span id="photo-meta-badge" class="photo-meta-badge">WebP</span>
+              </div>
+            </label>
+            <div class="photo-helper-row">
+              <span class="field-hint">Solo aceptamos fotos reales validadas por el servidor.</span>
+              <button id="btn-clear-photo" class="link-btn danger hidden" type="button">Cambiar foto</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="report-zone" class="field-label" id="zone-label">3. ¿Dónde lo encontraste? Escribí calle, barrio o referencia <span class="req">*</span></label>
+            <div class="input-with-btn">
+              <input id="report-zone" type="text" maxlength="160" placeholder="Ej: Juan José Silva y Rivadavia, San Miguel, Ruta 11..." autocomplete="off" required>
+              <button id="btn-gps" class="btn btn--soft-green" type="button" title="Ubicar automáticamente con GPS">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                GPS
+              </button>
+            </div>
+            <div id="zone-suggestions" class="zone-suggestions hidden" role="listbox" aria-label="Calles y barrios sugeridos en Formosa"></div>
+
+            <div class="picker-map-wrap">
+              <div class="picker-map-bar">
+                <div class="picker-status-col">
+                  <span id="picker-pin-status">Acercá hasta nivel esquina (+ / pellizco) y tocá el punto exacto</span>
+                  <div class="picker-quick-actions">
+                    <button type="button" id="btn-locate-text-on-map" class="link-btn">Acercar mapa a lo que escribí</button>
+                    <button type="button" id="btn-apply-pin-text" class="link-btn hidden">Usar dirección del pin</button>
+                  </div>
+                </div>
+                <div class="map-zoom-btns">
+                  <button type="button" id="picker-zoom-out" class="btn btn--outline btn--xs" aria-label="Alejar mapa">−</button>
+                  <button type="button" id="picker-zoom-reset" class="btn btn--outline btn--xs">Todo</button>
+                  <button type="button" id="picker-zoom-in" class="btn btn--outline btn--xs" aria-label="Acercar mapa">+</button>
+                </div>
+              </div>
+              <div id="report-map-container" class="map-canvas map-canvas--picker"></div>
+            </div>
+          </div>
+
+          <div class="field-group" id="status-field-group">
+            <span class="field-label">4. ¿Dónde está ahora?</span>
+            <div class="status-tiles status-tiles--two" id="status-tiles">
+              <button type="button" class="status-tile active" data-status="foster">
+                <strong>Lo tengo yo (En casa)</strong>
+                <span>Resguardado en un domicilio</span>
+              </button>
+              <button type="button" class="status-tile" data-status="shelter">
+                <strong>En refugio</strong>
+                <span>Centro de evacuados o refugio</span>
+              </button>
+            </div>
+
+            <div id="shelter-details-box" class="shelter-box hidden">
+              <div class="field-group">
+                <label for="shelter-place-input" class="field-label">¿En qué refugio o centro está? (escribí el nombre o dirección) <span class="req">*</span></label>
+                <input id="shelter-place-input" type="text" maxlength="120" placeholder="Ej: Centro de evacuados Escuela 66, Refugio San Miguel, salón barrial...">
+              </div>
+              <div class="field-group">
+                <label for="shelter-owner" class="field-label">¿A nombre de quién o qué responsable quedó? <span class="req">*</span></label>
+                <input id="shelter-owner" type="text" maxlength="90" placeholder="Ej: Voluntaria Carla Méndez / Guardia refugio">
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col-fields">
+            <div class="field-group">
+              <span class="field-label">Tamaño</span>
+              <div class="pill-row" id="size-pills">
+                <button type="button" class="pill" data-size="Chico">Chico</button>
+                <button type="button" class="pill active" data-size="Mediano">Mediano</button>
+                <button type="button" class="pill" data-size="Grande">Grande</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Color principal</span>
+              <div class="pill-row" id="color-pills">
+                <button type="button" class="pill active" data-color="Marrón">Marrón</button>
+                <button type="button" class="pill" data-color="Negro">Negro</button>
+                <button type="button" class="pill" data-color="Blanco">Blanco</button>
+                <button type="button" class="pill" data-color="Dorado">Dorado</button>
+                <button type="button" class="pill" data-color="Manchado">Manchado</button>
+                <button type="button" class="pill" data-color="Gris">Gris</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="report-notes" class="field-label">Rasgos visibles (público, opcional)</label>
+            <input id="report-notes" type="text" maxlength="200" placeholder="Ej: Orejas caídas, muy dócil, renguea de la pata izquierda">
+          </div>
+
+          <div class="private-box">
+            <div class="private-box-head">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <strong>Contacto privado · Solo se habilita cuando alguien te escribe</strong>
+            </div>
+            <p class="private-box-sub">Tu número nunca aparece escrito en la web ni queda visible para bots. Se usa únicamente para que te hablen por WhatsApp y confirmen en persona.</p>
+
+            <div class="field-group">
+              <label for="report-hidden-trait" class="field-label" id="hidden-trait-label">Detalle útil para confirmar cuando charlen (opcional)</label>
+              <input id="report-hidden-trait" type="text" maxlength="200" placeholder="Ej: Herida chica en la patita, mancha en la panza, color del collar...">
+            </div>
+
+            <div class="field-group">
+              <label for="report-phone" class="field-label">Tu WhatsApp (privado) <span class="req">*</span></label>
+              <input id="report-phone" type="tel" maxlength="32" placeholder="Ej: 3704 55-1234" required>
+            </div>
+          </div>
+
+          <p id="report-error" class="form-error hidden" role="alert"></p>
+
+          <button class="btn btn--red btn--lg btn--full" type="submit" id="btn-submit-report">
+            Publicar ficha ahora
+          </button>
+        </form>
+      </section>
+
+      <!-- ==================== VISTA 3: ÉXITO ==================== -->
+      <section id="view-report-success" class="view hidden">
+        <div class="success-card">
+          <div class="success-check" aria-hidden="true">✓</div>
+          <h2 id="success-title">¡Ficha publicada!</h2>
+          <p id="success-sub" class="success-sub">Compartila en grupos de WhatsApp o bajá la placa lista para Instagram / Estados.</p>
+
+          <div class="success-code-box">
+            <span>Número de ficha asignado</span>
+            <strong id="success-code">#481</strong>
+          </div>
+
+          <div class="success-actions">
+            <button id="btn-success-story" class="btn btn--red btn--lg btn--full" type="button">
+              Historia de Instagram
+            </button>
+            <button id="btn-success-share" class="btn btn--outline btn--lg btn--full" type="button">
+              Compartir enlace
+            </button>
+            <button id="btn-success-view" class="btn btn--green btn--full" type="button">
+              Ver ficha publicada
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 4: BUSCAR Y MAPA ==================== -->
+      <section id="view-search" class="view hidden">
+        <div class="view-header">
+          <h2>Busco a mi animalito</h2>
+          <p>En <strong>Todos</strong> ves los casos activos (Buscados, En casa y En refugio). Los ya reunidos figuran aparte en <strong>Reunidos</strong>.</p>
+        </div>
+
+        <div class="search-tabs" role="tablist">
+          <button type="button" class="search-tab active" data-search-tab="all">Todos</button>
+          <button type="button" class="search-tab" data-search-tab="found">Encontrados</button>
+          <button type="button" class="search-tab" data-search-tab="lost">Buscados</button>
+          <button type="button" class="search-tab" data-search-tab="map">Mapa Formosa</button>
+          <button type="button" class="search-tab" data-search-tab="reunited">Reunidos</button>
+        </div>
+
+        <div class="search-controls">
+          <div class="search-input-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="filter-query" type="search" placeholder="Calle, barrio, refugio, rasgo o #código">
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">Especie:</span>
+            <div class="filter-row" id="filter-species-row">
+              <button type="button" class="filter-chip active" data-filter-species="Todos">Todos</button>
+              <button type="button" class="filter-chip" data-filter-species="Perro">Perros</button>
+              <button type="button" class="filter-chip" data-filter-species="Gato">Gatos</button>
+              <button type="button" class="filter-chip" data-filter-species="Otro">Otros</button>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">Tamaño:</span>
+            <div class="filter-row" id="filter-size-row">
+              <button type="button" class="filter-chip active" data-filter-size="Todos">Todos</button>
+              <button type="button" class="filter-chip" data-filter-size="Chico">Chico</button>
+              <button type="button" class="filter-chip" data-filter-size="Mediano">Mediano</button>
+              <button type="button" class="filter-chip" data-filter-size="Grande">Grande</button>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">Color:</span>
+            <div class="filter-row" id="filter-color-row">
+              <button type="button" class="filter-chip active" data-filter-color="Todos">Todos</button>
+              <button type="button" class="filter-chip" data-filter-color="Marrón">Marrón</button>
+              <button type="button" class="filter-chip" data-filter-color="Negro">Negro</button>
+              <button type="button" class="filter-chip" data-filter-color="Blanco">Blanco</button>
+              <button type="button" class="filter-chip" data-filter-color="Dorado">Dorado</button>
+              <button type="button" class="filter-chip" data-filter-color="Manchado">Manchado</button>
+              <button type="button" class="filter-chip" data-filter-color="Gris">Gris</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="formosa-map-box" class="formosa-map-box hidden">
+          <div class="map-head">
+            <div>
+              <strong>Mapa real de Ciudad de Formosa y alrededores</strong>
+              <span>Acercá con + / pellizco para ver todas las calles y tocá cualquier pin</span>
+            </div>
+            <div class="map-zoom-btns">
+              <button type="button" id="explorer-zoom-out" class="btn btn--outline btn--xs" aria-label="Alejar mapa">−</button>
+              <button type="button" id="explorer-zoom-reset" class="btn btn--outline btn--xs">Todo</button>
+              <button type="button" id="explorer-zoom-in" class="btn btn--outline btn--xs" aria-label="Acercar mapa">+</button>
+            </div>
+          </div>
+
+          <div id="explorer-map-container" class="map-canvas"></div>
+
+          <div class="map-legend">
+            <span><i class="dot dot--found"></i> Encontrados (En casa / Refugio)</span>
+            <span><i class="dot dot--lost"></i> Buscados por su familia</span>
+          </div>
+
+          <div id="map-pin-preview" class="map-pin-preview hidden"></div>
+        </div>
+
+        <div class="results-bar">
+          <span id="search-results-count">0 fichas</span>
+          <button id="btn-clear-filters" class="link-btn hidden" type="button">Limpiar filtros</button>
+        </div>
+
+        <div id="search-results-grid" class="pet-grid"></div>
+        <div id="search-empty" class="empty-state hidden">
+          <p>No encontramos fichas con esos filtros.</p>
+          <button id="btn-empty-report-lost" class="btn btn--green" type="button">Publicar que perdí a mi animalito</button>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 5: FICHA DETALLADA ==================== -->
+      <section id="view-detail" class="view hidden">
+        <div id="detail-reunited-banner" class="reunited-hero-banner hidden" role="status">
+          <span class="reunited-hero-icon" aria-hidden="true">✓</span>
+          <div>
+            <strong>Ya se reencontró con su familia</strong>
+            <span>Caso cerrado con éxito. Podés bajar la placa verde de reencuentro para compartir la buena noticia.</span>
+          </div>
+        </div>
+
+        <article class="detail-layout">
+          <div class="detail-media">
+            <img id="detail-photo" alt="Foto del animalito">
+            <span id="detail-code-badge" class="detail-code-badge">#481</span>
+            <span id="detail-status-badge" class="status-pill"></span>
+            <div id="detail-reunited-ribbon" class="reunited-photo-ribbon hidden">✓ Ya está con su familia</div>
+          </div>
+
+          <div class="detail-body">
+            <div class="detail-meta-top">
+              <span id="detail-species-tag" class="meta-tag">Perro</span>
+              <span id="detail-size-tag" class="meta-tag">Mediano</span>
+              <span id="detail-color-tag" class="meta-tag">Dorado</span>
+            </div>
+
+            <h2 id="detail-zone" class="detail-zone">Zona</h2>
+            <p id="detail-time" class="detail-time"></p>
+            <p id="detail-notes" class="detail-notes"></p>
+
+            <div id="detail-shelter-info" class="detail-shelter-info hidden"></div>
+
+            <div id="detail-privacy-notice" class="privacy-notice">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span>Podés iniciar una charla directa por WhatsApp y confirmar con un detalle real (una herida en la patita, mancha, collar o foto) antes de ir a verlo.</span>
+            </div>
+
+            <div class="detail-cta-stack">
+              <button id="btn-claim-open" class="btn btn--green btn--lg btn--full" type="button">
+                ¡Creo que es mi animalito! Hablar por WhatsApp
+              </button>
+
+              <div class="share-box">
+                <span class="share-box-label" id="detail-share-label">Difundir esta ficha</span>
+                <div class="detail-share-row">
+                  <button id="btn-detail-story" class="btn btn--story btn--lg" type="button">
+                    Historia de Instagram
+                  </button>
+                  <button id="btn-detail-share" class="btn btn--outline btn--lg" type="button">
+                    Compartir enlace
+                  </button>
+                </div>
+                <div id="detail-share-menu" class="share-menu hidden">
+                  <button id="btn-share-copy" class="share-menu-item" type="button">
+                    <strong>Copiar enlace</strong>
+                    <span>Para pegar donde quieras</span>
+                  </button>
+                  <button id="btn-share-wa" class="share-menu-item" type="button">
+                    <strong>Compartir en WhatsApp / Estados</strong>
+                    <span>Envia el link a chats, grupos o tu estado</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Botón comunitario de reporte (trol, spam, foto falsa, inapropiado) -->
+              <div class="report-abuse-row">
+                <button id="btn-abuse-open" class="abuse-link-btn" type="button">
+                  ⚑ Reportar publicación (trol, spam o contenido falso)
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ==================== VISTA 6: PANEL EQUIPO (ROLES ADMIN / MOD) ==================== -->
+      <section id="view-admin" class="view hidden">
+        <div id="admin-login-screen" class="panel-lock-card">
+          <div class="lock-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h2>Acceso exclusivo equipo</h2>
+          <p>Sesión segura con cookie HttpOnly validada en el servidor. Roles: <strong>Superadmin</strong> y <strong>Moderador</strong>.</p>
+          <form id="admin-login-form" class="modal-form" novalidate>
+            <div class="field-group">
+              <label for="admin-user-input" class="field-label">Usuario</label>
+              <input id="admin-user-input" type="text" placeholder="Usuario del equipo" autocomplete="username" required>
+            </div>
+            <div class="field-group">
+              <label for="admin-pass-input" class="field-label">Contraseña</label>
+              <input id="admin-pass-input" type="password" placeholder="Contraseña" autocomplete="current-password" required>
+            </div>
+            <p id="admin-login-error" class="form-error hidden"></p>
+            <button class="btn btn--green btn--lg btn--full" type="submit">Ingresar</button>
+          </form>
+        </div>
+
+        <div id="admin-unlocked-content" class="hidden">
+          <div class="panel-top-row">
+            <div>
+              <h2>Panel Equipo · <span id="admin-who"></span></h2>
+              <p id="admin-role-desc"></p>
+            </div>
+            <div class="admin-head-btns">
+              <button id="btn-admin-refresh" class="btn btn--outline btn--sm" type="button">Actualizar</button>
+              <button id="btn-admin-logout" class="btn btn--outline btn--sm" type="button">Cerrar sesión</button>
+            </div>
+          </div>
+
+          <div class="panel-tabs">
+            <button type="button" class="panel-tab active" data-panel-tab="reports">Denuncias (<span id="tab-reports-count">0</span>)</button>
+            <button type="button" class="panel-tab" data-panel-tab="claims">Reclamos (<span id="tab-claims-count">0</span>)</button>
+            <button type="button" class="panel-tab" data-panel-tab="matches">Coincidencias (<span id="tab-matches-count">0</span>)</button>
+            <button type="button" class="panel-tab" data-panel-tab="pets">Fichas (<span id="tab-pets-count">0</span>)</button>
+            <button type="button" id="tab-btn-security" class="panel-tab hidden" data-panel-tab="security">Equipo y Seguridad</button>
+          </div>
+
+          <div id="panel-tab-reports" class="panel-section"></div>
+          <div id="panel-tab-claims" class="panel-section hidden"></div>
+          <div id="panel-tab-matches" class="panel-section hidden"></div>
+          <div id="panel-tab-pets" class="panel-section hidden"></div>
+          <div id="panel-tab-security" class="panel-section hidden">
+            <!-- Exclusivo Superadmin -->
+            <div class="emergency-toggle-card">
+              <div>
+                <strong>Modo Emergencia Hídrica</strong>
+                <span>Muestra la franja de alerta prioritaria en la portada.</span>
+              </div>
+              <label class="switch">
+                <input id="toggle-emergency" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="emergency-toggle-card">
+              <div>
+                <strong>Pre-moderación obligatoria (botón de pánico)</strong>
+                <span>Si se activa, toda ficha nueva queda oculta hasta que un moderador/admin la apruebe.</span>
+              </div>
+              <label class="switch">
+                <input id="toggle-premoderation" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="admin-card">
+              <strong>Crear cuenta de Moderador o Superadmin</strong>
+              <form id="create-user-form" class="create-user-grid" novalidate>
+                <input id="new-user-username" type="text" placeholder="usuario (ej: mod_refugio2)" required>
+                <input id="new-user-name" type="text" placeholder="Nombre visible (ej: Ana Refugio)" required>
+                <select id="new-user-role">
+                  <option value="mod">Moderador (denuncias, reclamos, fichas)</option>
+                  <option value="admin">Superadmin (control total)</option>
+                </select>
+                <input id="new-user-pass" type="password" placeholder="Contraseña (mín. 8 caracteres)" required>
+                <button class="btn btn--green btn--sm" type="submit">Crear cuenta</button>
+              </form>
+              <p id="create-user-error" class="inline-error hidden"></p>
+              <div id="admin-users-list" class="sub-list"></div>
+            </div>
+
+            <div class="admin-card">
+              <strong>IPs bloqueadas por moderación</strong>
+              <div id="admin-bans-list" class="sub-list"></div>
+            </div>
+
+            <div class="admin-card">
+              <strong>Registro de auditoría reciente</strong>
+              <div id="admin-audit-list" class="sub-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <div class="footer-brand-block">
+        <strong class="footer-brand-title">Patitas Mojadas Formosa</strong>
+        <span class="footer-brand-desc">Colaboradores de la Ciudad de Formosa y alrededores para reunir animales perdidos con sus familias.</span>
+      </div>
+      <button id="btn-discreet-admin" class="footer-admin-link" type="button">Acceso equipo</button>
+    </footer>
+  </div>
+
+  <!-- ==================== MODAL CONTACTO PERSONA A PERSONA ==================== -->
+  <div id="claim-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="claim-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h3 id="claim-modal-title">Charlar y confirmar si es tu animalito</h3>
+          <p id="claim-modal-code" class="modal-sub"></p>
+        </div>
+        <button id="btn-claim-close" class="icon-btn" type="button" aria-label="Cerrar">✕</button>
+      </div>
+
+      <form id="claim-form" class="modal-form" novalidate>
+        <input id="claim-hp" name="website" type="text" class="sr-only" tabindex="-1" autocomplete="off">
+        <div class="field-group">
+          <label for="claim-name" class="field-label">Tu nombre <span class="req">*</span></label>
+          <input id="claim-name" type="text" maxlength="90" placeholder="Ej: Laura Gómez" required>
+        </div>
+        <div class="field-group">
+          <label for="claim-phone" class="field-label">Tu WhatsApp <span class="req">*</span></label>
+          <input id="claim-phone" type="tel" maxlength="32" placeholder="Ej: 3704 42-8899" required>
+        </div>
+        <div class="field-group">
+          <label for="claim-proof" class="field-label">Dato real para consultar o confirmar al charlar <span class="req">*</span></label>
+          <textarea id="claim-proof" rows="3" maxlength="300" placeholder="Ej: Quiero preguntar si tiene una herida chica en la patita o una mancha blanca en la panza para pasar a verlo..." required></textarea>
+        </div>
+        <div class="field-group">
+          <label for="claim-photo-input" class="file-pill-btn">
+            <input id="claim-photo-input" type="file" accept="image/*" class="sr-only">
+            <span id="claim-photo-label">Adjuntar foto anterior (WebP, opcional)</span>
+          </label>
+        </div>
+        <p id="claim-error" class="form-error hidden" role="alert"></p>
+        <button class="btn btn--green btn--lg btn--full" type="submit" id="btn-claim-submit">Habilitar WhatsApp para charlar</button>
+      </form>
+
+      <div id="claim-sent-state" class="modal-sent hidden">
+        <div class="success-check small">✓</div>
+        <h4>¡Listo para charlar!</h4>
+        <p id="claim-sent-desc">Ya podés abrir WhatsApp con tu mensaje armado, confirmar el detalle real entre ustedes y coordinar para verlo.</p>
+        <a id="btn-claim-open-wa" class="btn btn--whatsapp btn--lg btn--full hidden" href="#" target="_blank" rel="noopener noreferrer">Abrir WhatsApp ahora</a>
+        <button id="btn-claim-done" class="btn btn--outline btn--full" type="button" style="margin-top:8px">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL REPORTAR PUBLICACIÓN (TROL / SPAM / OTRO) ==================== -->
+  <div id="abuse-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="abuse-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h3 id="abuse-modal-title">Reportar publicación</h3>
+          <p id="abuse-modal-code" class="modal-sub">Ayudanos a mantener limpio Patitas Mojadas Formosa.</p>
+        </div>
+        <button id="btn-abuse-close" class="icon-btn" type="button" aria-label="Cerrar">✕</button>
+      </div>
+
+      <form id="abuse-form" class="modal-form" novalidate>
+        <div class="field-group">
+          <span class="field-label">Motivo del reporte <span class="req">*</span></span>
+          <div class="abuse-reasons" id="abuse-reasons">
+            <label class="radio-row"><input type="radio" name="abuseReason" value="Trol / Foto falsa" checked> <span>Trol / Foto falsa o broma</span></label>
+            <label class="radio-row"><input type="radio" name="abuseReason" value="Spam / Publicidad"> <span>Spam / Publicidad</span></label>
+            <label class="radio-row"><input type="radio" name="abuseReason" value="Contenido inapropiado"> <span>Contenido inapropiado u ofensivo</span></label>
+            <label class="radio-row"><input type="radio" name="abuseReason" value="Información falsa o duplicada"> <span>Información falsa o ficha duplicada</span></label>
+            <label class="radio-row"><input type="radio" name="abuseReason" value="Otro"> <span>Otro motivo</span></label>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="abuse-details" class="field-label">Detalle adicional (opcional)</label>
+          <input id="abuse-details" type="text" maxlength="200" placeholder="Contanos brevemente qué está mal...">
+        </div>
+
+        <p id="abuse-error" class="form-error hidden" role="alert"></p>
+        <button class="btn btn--red btn--lg btn--full" type="submit" id="btn-abuse-submit">Enviar reporte</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/formosa-map-data.js"></script>
+  <script src="/formosa-map.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
