@@ -1,4 +1,4 @@
-name: Publicar Rumbo a Casa
+name: Publicar Patitas Mojadas
 on:
   push:
     branches: [main]
@@ -7,14 +7,14 @@ permissions:
   contents: read
   packages: write
 concurrency:
-  group: rumboacasa-production
+  group: patitasmojadas-production
   cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     env:
-      IMAGE: ghcr.io/danysers/rumboacasa
+      IMAGE: ghcr.io/danysers/patitasmojadas
     steps:
       - uses: actions/checkout@v7
         with:
